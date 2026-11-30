@@ -193,6 +193,13 @@ async def test_tea_above_the_bcrp_cap_is_rejected(client, admin):
     assert (response.json()["code"], response.json()["field"]) == ("RATE_ABOVE_BCRP_CAP", "tea")
 
 
+async def test_tea_without_weekly_interest_is_rejected(client, admin):
+    response = await open_account(client, admin, tea="0")
+
+    assert response.status_code == 422
+    assert (response.json()["code"], response.json()["field"]) == ("TEA_NOT_ABOVE_ZERO", "tea")
+
+
 @pytest.mark.parametrize("late_tea", ["40", "17.21"])
 async def test_late_rate_must_be_above_the_tea(client, admin, late_tea):
     response = await open_account(client, admin, late_tea=late_tea)

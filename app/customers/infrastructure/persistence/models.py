@@ -36,7 +36,7 @@ class StoreCustomerModel(Base):
         CheckConstraint("cutoff_day BETWEEN 1 AND 25", name="cutoff_day_range"),
         CheckConstraint("payment_day BETWEEN 1 AND 28", name="payment_day_range"),
         CheckConstraint("payment_day > cutoff_day", name="payment_day_after_cutoff"),
-        CheckConstraint("max_weeks BETWEEN 1 AND 99", name="max_weeks_range"),
+        CheckConstraint("max_weeks BETWEEN 1 AND 20", name="max_weeks_range"),
         CheckConstraint("status IN ('ACTIVE', 'INACTIVE')", name="status_known"),
         CheckConstraint(
             "(access_code_hash IS NULL) = (access_code_expires_at IS NULL)",

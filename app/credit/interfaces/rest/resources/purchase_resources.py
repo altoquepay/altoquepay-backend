@@ -26,8 +26,8 @@ class RegisterPurchaseResource(BaseModel):
     # the first week): at the start, between installments or none, never the last one. Nothing
     # is paid in them and their interest is added to the balance. Installments plus grace weeks
     # stay within the customer's maximum weeks.
-    grace_weeks: list[Annotated[int, Field(ge=1, le=99)]] = Field(
-        default_factory=list, max_length=98, examples=[[1, 3]]
+    grace_weeks: list[Annotated[int, Field(ge=1, le=20)]] = Field(
+        default_factory=list, max_length=19, examples=[[1, 3]]
     )
     items: list[RequestedItemResource] = Field(min_length=1, max_length=100)
 
