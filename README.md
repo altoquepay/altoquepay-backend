@@ -93,7 +93,7 @@ ruff format .
 The `deploy` folder runs the backend on one Linux server with Docker Compose:
 
 - Caddy gets the HTTPS certificate and forwards requests to the API.
-- PostgreSQL stays on the internal network.
+- PostgreSQL is only reachable from the server itself, at `127.0.0.1:5432`. To open it from your machine, use an SSH tunnel to the server and connect to `localhost:5432`.
 - The API applies the migrations every time it starts.
 
 The team's server is an Amazon Lightsail instance with Ubuntu 24.04 on the 2 GB plan. It has a static IP and ports 22, 80 and 443 open. A free [DuckDNS](https://www.duckdns.org/) name points to that IP.
