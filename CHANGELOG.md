@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.1.0] - 2026-11-30
 
 No new migrations. Purchases already registered keep their schedule and interest; only new weekly purchases and simulations follow these rules. Plans without grace are worked out as in 2.0.0.
 
@@ -15,6 +15,10 @@ No new migrations. Purchases already registered keep their schedule and interest
 
 ### Fixed
 - **Credit**: after a grace week between installments the installment no longer goes down. S/ 23.90 in 7 at a 35% TEA with grace in week 7 paid 3.50 six times and a last one of 3.48, because the first stretch went up a cent as if no grace were ahead; now it pays 3.49 six times and 3.54. Open since 1.0.0.
+
+### Known gaps
+- Weekly purchases registered before 2.1.0 with a grace week between installments show that grace week worked out with these rules, so its balance and interest may not match the installment before it: S/ 55.20 in 14 at a 25% TEA with grace in week 13 shows 8.12 and 0.04 instead of 8.00 and 0.03. Their installments, interest and payments do not change.
+- Still open from 2.0.0 and earlier: see 2.0.0.
 
 ## [2.0.0] - 2026-11-30
 

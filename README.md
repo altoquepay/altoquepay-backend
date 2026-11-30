@@ -2,7 +2,7 @@
 
 REST API of **AlToquePay**, a web application for neighborhood corner stores (*bodegas*) to manage the credit they grant to their customers. It is built with FastAPI and consumed by the Angular web frontend, [altoquepay-frontend](https://github.com/altoquepay/altoquepay-frontend).
 
-> **Status:** stable (`1.x`). The shared kernel, the ACL facade contracts, the `regulation` context (BCRP caps), the `iam` context (sign-in and passwords), the `stores` context (store registration, profile and administration), the `customers` context (customer accounts and their credit conditions), the `catalog` context (products and their images), the `credit` context (purchases, weekly French schedules and installments), the `billing` context (cycles, statements, payments and late interest) and the `reporting` context (customer portal, dashboard and period report) are done.
+> **Status:** stable (`2.x`). The shared kernel, the ACL facade contracts, the `regulation` context (BCRP caps), the `iam` context (sign-in and passwords), the `stores` context (store registration, profile and administration), the `customers` context (customer accounts and their credit conditions), the `catalog` context (products and their images), the `credit` context (purchases, weekly French schedules and installments), the `billing` context (cycles, statements, payments and late interest) and the `reporting` context (customer portal, dashboard and period report) are done.
 
 ## Team
 
@@ -123,7 +123,7 @@ Done once per server:
 2. Copy the `deploy` folder of a release from your machine. The server needs no access to the repository:
 
    ```bash
-   git archive v2.0.0 deploy | ssh ubuntu@<server> 'mkdir -p altoquepay && tar -x -C altoquepay'
+   git archive v2.1.0 deploy | ssh ubuntu@<server> 'mkdir -p altoquepay && tar -x -C altoquepay'
    ```
 
 3. On the server, create `altoquepay/deploy/.env` from `deploy/.env.example` and fill it in.
