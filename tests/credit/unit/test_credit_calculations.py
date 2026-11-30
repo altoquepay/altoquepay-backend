@@ -9,6 +9,7 @@ from app.credit.domain.services.credit_calculations import (
     capitalize,
     french_schedule,
     interest_over,
+    weekly_plan,
 )
 from app.shared.domain.errors import BusinessError
 from app.shared.domain.value_objects import Money, Rate
@@ -137,3 +138,62 @@ def test_up_to_4_installments_are_always_equal_from_the_minimum_price(tea):
 
             assert len({row.amount for row in schedule}) == 1, (cents, count)
             assert schedule[-1].closing_balance == money("0")
+
+
+def amounts_of(rows):
+    return [str(row.amount.amount) for row in rows]
+
+
+def test_each_stretch_pays_even_installments_that_go_up_after_the_grace():
+    # S/ 23.90, TEA 35% (TE7d 0.5852426%), 7 installments, grace in week 7. The course
+    # installment over 7 is 3.49 and stays until the grace; after it, it is worked out again
+    # over the 3.52 left. Before, 3.50 six times as if there were no grace left a last of 3.48.
+    grace, rows = weekly_plan(
+        money("23.90"), Rate.from_percent(Decimal("35")), 7, [7], date(2026, 11, 30)
+    )
+
+    assert amounts_of(rows) == ["3.49"] * 6 + ["3.54"]
+    assert [
+        (g.week, str(g.opening_balance.amount), str(g.closing_balance.amount)) for g in grace
+    ] == [(7, "3.50", "3.52")]
+    assert rows[-1].closing_balance == money("0")
+
+
+def test_two_grace_weeks_make_three_even_stretches():
+    _, rows = weekly_plan(
+        money("24.50"), Rate.from_percent(Decimal("75")), 4, [3, 5], date(2026, 11, 30)
+    )
+
+    assert amounts_of(rows) == ["6.29", "6.29", "6.37", "6.44"]
+    assert rows[-1].closing_balance == money("0")
+
+
+def test_the_installment_never_goes_down_after_a_grace_week():
+    # At a TEA near 0 the grace adds no interest, and rounding up the first stretch would leave
+    # the second a cent lower: 5.06 and then 5.05. It keeps 5.06 instead.
+    _, rows = weekly_plan(
+        money("10.11"), Rate.from_percent(Decimal("0.0000026")), 2, [2], date(2026, 11, 30)
+    )
+
+    assert amounts_of(rows) == ["5.06", "5.06"]
+    assert rows[-1].closing_balance == money("0")
+
+
+@pytest.mark.parametrize("tea", ["0.0000026", "35", "114.68"])
+def test_with_one_grace_week_anywhere_every_stretch_is_even_and_never_lower(tea):
+    rate = Rate.from_percent(Decimal(tea))
+    for cents in range(100, 3001, 37):
+        for count in range(2, 12):
+            for week in range(1, count + 1):
+                try:
+                    _, rows = weekly_plan(
+                        Money(Decimal(cents) / 100), rate, count, [week], date(2026, 12, 1)
+                    )
+                except BusinessError:
+                    continue
+                before, after = rows[: week - 1], rows[week - 1 :]
+                assert len({row.amount for row in before}) <= 1, (cents, count, week)
+                assert len({row.amount for row in after}) == 1, (cents, count, week)
+                if before:
+                    assert after[0].amount.amount >= before[0].amount.amount, (cents, count, week)
+                assert rows[-1].closing_balance == money("0")

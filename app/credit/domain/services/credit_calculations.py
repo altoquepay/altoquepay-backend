@@ -4,7 +4,7 @@ Every amount is rounded to cents as soon as it is produced, so what is stored is
 """
 
 from collections.abc import Collection
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -57,9 +57,12 @@ def weekly_plan(
     """Return the grace weeks and the installments of a weekly plan, week k ending on start + 7k.
 
     The plan lasts installments_count plus the grace weeks, and any week but the last may be of
-    grace: nothing is paid and its interest, rounded to cents, is added to the balance. Each run
-    of installments is a French schedule of the balance over the installments still to pay, so
-    after a grace week the installments go up; without grace it is one French schedule.
+    grace: nothing is paid and its interest, rounded to cents, is added to the balance. As in the
+    French method of the course, the installment is worked out when the plan starts and again
+    after each grace week, from the balance then and the installments still to pay (see
+    french_installment), and it stays the same until the next grace. So the installments of each
+    stretch are even, and after a grace week they go up. The last stretch is made exactly even
+    (see equal_installment), so the last installment is like the others.
     """
     grace = set(grace_weeks)
     weeks = installments_count + len(grace)
@@ -67,71 +70,43 @@ def weekly_plan(
     balance = amount.amount
     grace_rows: list[GraceRow] = []
     rows: list[ScheduleRow] = []
-    week = 1
-    while week <= weeks:
+    installment: Decimal | None = None
+    for week in range(1, weeks + 1):
+        due = start + timedelta(days=INSTALLMENT_PERIOD_DAYS * week)
+        interest = cents(balance * rate)
         if week in grace:
-            interest = Money(balance * rate).amount
             grace_rows.append(
                 GraceRow(
                     number=len(grace_rows) + 1,
                     week=week,
-                    end_date=start + timedelta(days=INSTALLMENT_PERIOD_DAYS * week),
+                    end_date=due,
                     opening_balance=Money(balance),
                     interest=Money(interest),
                     closing_balance=Money(balance + interest),
                 )
             )
             balance += interest
-            week += 1
+            installment = None
             continue
-        run_end = min((w for w in grace if w > week), default=weeks + 1)
-        run_start = start + timedelta(days=INSTALLMENT_PERIOD_DAYS * (week - 1))
-        remaining = installments_count - len(rows)
-        run = french_schedule(Money(balance), tea, remaining, run_start)[: run_end - week]
-        paid_before = len(rows)
-        rows.extend(replace(row, number=paid_before + row.number) for row in run)
-        balance = run[-1].closing_balance.amount
-        week = run_end
-    return grace_rows, rows
-
-
-def french_schedule(
-    principal: Money, tea: Rate, count: int, first_period_start: date
-) -> list[ScheduleRow]:
-    """Return the equal weekly installments, the k-th due on first_period_start + 7k days.
-
-    Each interest is rounded to cents and the amortization is the installment minus it. The last
-    installment amortizes whatever is left and its interest takes the cents lost to rounding.
-    When rounding leaves more than one installment for the last, the installment goes up a cent
-    at a time until it does not, so every installment is always equal. The weekly rate must be
-    above zero, as Purchase.register makes sure.
-
-    Raises INSTALLMENTS_CANNOT_BE_EQUAL when no equal installment fits: with a few cents in many
-    installments, one cent more in each would pay more than is owed.
-    """
-    rate = te7d(tea)
-    installment = cents(principal.amount * rate / (1 - (1 + rate) ** -count))
-    while (left := left_for_the_last(principal.amount, rate, count, installment)) > installment:
-        installment += CENT
-    if left <= 0:
-        raise BusinessError(
-            "INSTALLMENTS_CANNOT_BE_EQUAL",
-            f"S/ {principal.amount} cannot be paid in {count} equal installments: choose fewer.",
-            field="installments_count",
-        )
-    rows = []
-    balance = principal.amount
-    for number in range(1, count + 1):
-        if number == count:
+        left = installments_count - len(rows)
+        if installment is None:
+            # After a grace week the installment never goes below the one before it.
+            floor = rows[-1].amount.amount if rows else Decimal(0)
+            last_stretch = not any(w > week for w in grace)
+            installment = (
+                equal_installment(balance, rate, left, floor)
+                if last_stretch
+                else max(french_installment(balance, rate, left), floor)
+            )
+        if left == 1:
             amortization = balance
             interest = installment - balance
         else:
-            interest = Money(balance * rate).amount
             amortization = installment - interest
         rows.append(
             ScheduleRow(
-                number=number,
-                due_date=first_period_start + timedelta(days=INSTALLMENT_PERIOD_DAYS * number),
+                number=len(rows) + 1,
+                due_date=due,
                 opening_balance=Money(balance),
                 interest=Money(interest),
                 amortization=Money(amortization),
@@ -140,12 +115,51 @@ def french_schedule(
             )
         )
         balance -= amortization
-    return rows
+    return grace_rows, rows
 
 
-def cents(amount: Decimal) -> Decimal:
-    """Round to cents like Money, also below zero, where an installment being tried may go."""
-    return amount.quantize(CENT, ROUND_HALF_UP)
+def french_schedule(
+    principal: Money, tea: Rate, count: int, first_period_start: date
+) -> list[ScheduleRow]:
+    """Return the equal weekly installments of a plan without grace, the k-th due 7k days after
+    first_period_start."""
+    return weekly_plan(principal, tea, count, (), first_period_start)[1]
+
+
+def french_installment(balance: Decimal, rate: Decimal, left: int) -> Decimal:
+    """Return the French installment of the course, R = SI · TEP(1+TEP)^m / ((1+TEP)^m − 1).
+
+    SI is the balance when the stretch starts and m the installments still to pay. It is
+    rounded to cents half up, so 0.005 becomes 0.01. The weekly rate must be above zero, as
+    Purchase.register makes sure.
+    """
+    growth = (1 + rate) ** left
+    return cents(balance * rate * growth / (growth - 1))
+
+
+def equal_installment(
+    balance: Decimal, rate: Decimal, left: int, floor: Decimal = Decimal(0)
+) -> Decimal:
+    """Return the French installment of the last stretch, so that all its installments are equal.
+
+    Each interest is rounded to cents and the amortization is the installment minus it, so the
+    last installment amortizes whatever is left and its interest takes the cents lost to
+    rounding. When that would leave the last one larger, the installment goes up a cent at a
+    time until it does not. It starts at floor when that is higher, as after a grace week.
+
+    Raises INSTALLMENTS_CANNOT_BE_EQUAL when no equal installment fits: with a few cents in many
+    installments, one cent more in each would pay more than is owed.
+    """
+    installment = max(french_installment(balance, rate, left), floor)
+    while (last := left_for_the_last(balance, rate, left, installment)) > installment:
+        installment += CENT
+    if last <= 0:
+        raise BusinessError(
+            "INSTALLMENTS_CANNOT_BE_EQUAL",
+            f"S/ {balance} cannot be paid in {left} equal installments: choose fewer.",
+            field="installments_count",
+        )
+    return installment
 
 
 def left_for_the_last(
@@ -162,3 +176,8 @@ def left_for_the_last(
             return Decimal("Infinity")
         balance -= amortization
     return balance
+
+
+def cents(amount: Decimal) -> Decimal:
+    """Round to cents like Money (half up, so 0.005 becomes 0.01), also below zero."""
+    return amount.quantize(CENT, ROUND_HALF_UP)
