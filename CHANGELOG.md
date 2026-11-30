@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+No new migrations. Purchases already registered keep their schedule and interest; only new weekly purchases and simulations follow these rules. Plans without grace are worked out as in 2.0.0.
+
+### Changed
+- **Credit**: as in the French method of the course, a weekly plan works out its installment when it starts and again after each grace week, from the balance then and the installments still to pay: R = SI · TEP(1+TEP)^m / ((1+TEP)^m − 1), with the weekly rate at 7 decimals as a percentage and the installment rounded to cents half up. It stays the same until the next grace, so every stretch pays even installments, and the last stretch is made exactly even as in 2.0.0. After a grace week the installment is never lower than the one before.
+- **Credit**: a weekly purchase's `ordinary_interest` now includes the interest of its grace weeks, so `amount` plus `ordinary_interest` is its `total`. The amount financed is what was bought.
+
+### Fixed
+- **Credit**: after a grace week between installments the installment no longer goes down. S/ 23.90 in 7 at a 35% TEA with grace in week 7 paid 3.50 six times and a last one of 3.48, because the first stretch went up a cent as if no grace were ahead; now it pays 3.49 six times and 3.54. Open since 1.0.0.
+
 ## [2.0.0] - 2026-11-30
 
 Requests the API accepted before are now refused: a TEA of 0%, more than 20 weeks, prices under S/ 0.10, and small weekly purchases whose installments cannot be equal. The new migration `7a7d3e6679ad` lowers every store default and customer account allowing more than 20 weeks to 20. Some new weekly purchases get installments a cent higher than 1.0.1 calculated.
