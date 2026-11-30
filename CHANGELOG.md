@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+No new migrations. Purchases already registered keep their schedule; only new weekly purchases and simulations follow the new rule.
+
+### Changed
+- **Credit**: each installment of a weekly purchase is the French installment of the course, worked out again every week from that week's opening balance over the installments still to pay: R = SI · TEP(1+TEP)^m / ((1+TEP)^m − 1), rounded to cents, with the weekly rate at 7 decimals as a percentage. The last one amortizes whatever is left. Installments may now differ by a cent, as S/ 23.90 in 7 at a 35% TEA without grace, and the cent goes up no more to make them equal.
+- **Credit**: `INSTALLMENTS_CANNOT_BE_EQUAL` is gone. A plan whose debt is paid off before its last installment, as S/ 0.10 in 11 installments of a cent, answers `TOO_MANY_INSTALLMENTS` (422) on `installments_count`. Plans like S/ 0.29 in 7 or S/ 3.55 in 20, refused in 2.0.0, are accepted again.
+
+### Fixed
+- **Credit**: after a grace week between installments the installment no longer goes down. S/ 23.90 in 7 at a 35% TEA with grace in week 7 paid 6 installments of 3.50 and a last one of 3.48; now it pays 3.49, 3.50, 3.49, 3.50, 3.49, 3.50 and 3.51. Open since 1.0.0.
+
 ## [2.0.0] - 2026-11-30
 
 Requests the API accepted before are now refused: a TEA of 0%, more than 20 weeks, prices under S/ 0.10, and small weekly purchases whose installments cannot be equal. The new migration `7a7d3e6679ad` lowers every store default and customer account allowing more than 20 weeks to 20. Some new weekly purchases get installments a cent higher than 1.0.1 calculated.
