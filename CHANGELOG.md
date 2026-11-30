@@ -7,14 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-No new migrations. Purchases already registered keep their schedule; only new weekly purchases and simulations follow the new rule.
+No new migrations. Purchases already registered keep their schedule and interest; only new weekly purchases and simulations follow these rules. Plans without grace are worked out as in 2.0.0.
 
 ### Changed
-- **Credit**: each installment of a weekly purchase is the French installment of the course, worked out again every week from that week's opening balance over the installments still to pay: R = SI · TEP(1+TEP)^m / ((1+TEP)^m − 1), rounded to cents, with the weekly rate at 7 decimals as a percentage. The last one amortizes whatever is left. Installments may now differ by a cent, as S/ 23.90 in 7 at a 35% TEA without grace, and the cent goes up no more to make them equal.
-- **Credit**: `INSTALLMENTS_CANNOT_BE_EQUAL` is gone. A plan whose debt is paid off before its last installment, as S/ 0.10 in 11 installments of a cent, answers `TOO_MANY_INSTALLMENTS` (422) on `installments_count`. Plans like S/ 0.29 in 7 or S/ 3.55 in 20, refused in 2.0.0, are accepted again.
+- **Credit**: as in the French method of the course, a weekly plan works out its installment when it starts and again after each grace week, from the balance then and the installments still to pay: R = SI · TEP(1+TEP)^m / ((1+TEP)^m − 1), with the weekly rate at 7 decimals as a percentage and the installment rounded to cents half up. It stays the same until the next grace, so every stretch pays even installments, and the last stretch is made exactly even as in 2.0.0. After a grace week the installment is never lower than the one before.
+- **Credit**: a weekly purchase's `ordinary_interest` now includes the interest of its grace weeks, so `amount` plus `ordinary_interest` is its `total`. The amount financed is what was bought.
 
 ### Fixed
-- **Credit**: after a grace week between installments the installment no longer goes down. S/ 23.90 in 7 at a 35% TEA with grace in week 7 paid 6 installments of 3.50 and a last one of 3.48; now it pays 3.49, 3.50, 3.49, 3.50, 3.49, 3.50 and 3.51. Open since 1.0.0.
+- **Credit**: after a grace week between installments the installment no longer goes down. S/ 23.90 in 7 at a 35% TEA with grace in week 7 paid 3.50 six times and a last one of 3.48, because the first stretch went up a cent as if no grace were ahead; now it pays 3.49 six times and 3.54. Open since 1.0.0.
 
 ## [2.0.0] - 2026-11-30
 
