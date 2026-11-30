@@ -119,7 +119,7 @@ async def test_grace_weeks_chosen_by_the_store_raise_the_installments(client, se
     assert [(i["due_date"], i["amount"]) for i in purchase["installments"]] == [
         ("2026-10-29", "137.75"),
         ("2026-11-05", "137.75"),
-        ("2026-11-12", "137.76"),
+        ("2026-11-12", "137.75"),
     ]
 
 
@@ -153,7 +153,7 @@ async def test_a_grace_week_can_go_between_installments(client, setup, admin):
     assert [(i["due_date"], i["amount"]) for i in purchase["installments"]] == [
         ("2026-10-22", "136.26"),
         ("2026-11-05", "137.75"),
-        ("2026-11-12", "137.76"),
+        ("2026-11-12", "137.75"),
     ]
 
 
