@@ -8,8 +8,10 @@ from decimal import Decimal
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import update
 
 from app.customers.domain.model.aggregates.store_customer import AccountStatus
+from app.customers.infrastructure.persistence.models import StoreCustomerModel
 from app.main import app as application
 from app.regulation.domain.model.aggregates.bcrp_cap import BcrpCap
 from app.regulation.infrastructure.persistence.bcrp_cap_repository_impl import (
@@ -278,6 +280,18 @@ async def test_customers_and_products_of_other_stores_are_not_found(
 
     assert (other_customer.status_code, other_customer.json()["code"]) == (404, "NOT_FOUND")
     assert other_product.json()["code"] == "PRODUCT_NOT_AVAILABLE"
+
+
+async def test_account_saved_with_a_tea_of_0_cannot_buy_until_edited(
+    client, unit_of_work, setup, admin
+):
+    await unit_of_work.session.execute(
+        update(StoreCustomerModel).where(StoreCustomerModel.id == setup.account_id).values(tea=0)
+    )
+
+    response = await client.post("/api/v1/purchases", json=report_test_3(setup), headers=admin)
+
+    assert (response.status_code, response.json()["code"]) == (422, "TEA_NOT_ABOVE_ZERO")
 
 
 async def test_inactive_customer_cannot_buy(client, unit_of_work, setup, admin):

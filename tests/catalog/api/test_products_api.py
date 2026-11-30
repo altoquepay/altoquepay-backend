@@ -88,6 +88,16 @@ async def test_created_product_has_prices_with_2_decimals(client, admin):
     }
 
 
+@pytest.mark.parametrize("field", ["cash_price", "list_price"])
+async def test_prices_must_be_at_least_10_cents(client, admin, field):
+    too_low = await create(client, admin, **{field: "0.09"})
+    lowest = await create(client, admin, code=f"MIN-{field}", **{field: "0.10"})
+
+    assert too_low.status_code == 422
+    assert (too_low.json()["code"], too_low.json()["field"]) == ("PRICE_TOO_LOW", field)
+    assert lowest.status_code == 201
+
+
 async def test_repeated_code_in_the_same_store_is_rejected(client, admin, other_admin):
     await create(client, admin)
 

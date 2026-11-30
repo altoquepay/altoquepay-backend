@@ -158,6 +158,12 @@ class Purchase:
             raise BusinessError(
                 "DUPLICATE_PRODUCT", "Each product goes in one item only.", field="items"
             )
+        if not te7d(tea):
+            # Accounts saved before the rule may still have it; they must be edited first.
+            raise BusinessError(
+                "TEA_NOT_ABOVE_ZERO",
+                "The account's TEA gives no weekly interest. Raise it before buying on credit.",
+            )
         days = (cycle_payment_date - purchase_day).days
         purchase = cls(
             store_id=store_id,

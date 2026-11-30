@@ -6,10 +6,13 @@ Every amount is rounded to cents as soon as it is produced, so what is stored is
 from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
+from app.shared.domain.errors import BusinessError
 from app.shared.domain.finance import INSTALLMENT_PERIOD_DAYS, te7d, tep
 from app.shared.domain.value_objects import Money, Rate
+
+CENT = Decimal("0.01")
 
 
 @dataclass(frozen=True)
@@ -95,24 +98,33 @@ def weekly_plan(
 def french_schedule(
     principal: Money, tea: Rate, count: int, first_period_start: date
 ) -> list[ScheduleRow]:
-    """Return the constant weekly installments, the k-th due on first_period_start + 7k days.
+    """Return the equal weekly installments, the k-th due on first_period_start + 7k days.
 
     Each interest is rounded to cents and the amortization is the installment minus it. The last
-    installment amortizes whatever is left and its interest takes the cents lost to rounding, so
-    every installment is equal. Only when that interest is too small to take them, as with no
-    interest at all, is the last installment a few cents larger.
+    installment amortizes whatever is left and its interest takes the cents lost to rounding.
+    When rounding leaves more than one installment for the last, the installment goes up a cent
+    at a time until it does not, so every installment is always equal. The weekly rate must be
+    above zero, as Purchase.register makes sure.
+
+    Raises INSTALLMENTS_CANNOT_BE_EQUAL when no equal installment fits: with a few cents in many
+    installments, one cent more in each would pay more than is owed.
     """
     rate = te7d(tea)
-    if rate:
-        installment = Money(principal.amount * rate / (1 - (1 + rate) ** -count)).amount
-    else:
-        installment = Money(principal.amount / count).amount
+    installment = cents(principal.amount * rate / (1 - (1 + rate) ** -count))
+    while (left := left_for_the_last(principal.amount, rate, count, installment)) > installment:
+        installment += CENT
+    if left <= 0:
+        raise BusinessError(
+            "INSTALLMENTS_CANNOT_BE_EQUAL",
+            f"S/ {principal.amount} cannot be paid in {count} equal installments: choose fewer.",
+            field="installments_count",
+        )
     rows = []
     balance = principal.amount
     for number in range(1, count + 1):
         if number == count:
             amortization = balance
-            interest = max(installment - balance, Decimal(0))
+            interest = installment - balance
         else:
             interest = Money(balance * rate).amount
             amortization = installment - interest
@@ -129,3 +141,24 @@ def french_schedule(
         )
         balance -= amortization
     return rows
+
+
+def cents(amount: Decimal) -> Decimal:
+    """Round to cents like Money, also below zero, where an installment being tried may go."""
+    return amount.quantize(CENT, ROUND_HALF_UP)
+
+
+def left_for_the_last(
+    principal: Decimal, rate: Decimal, count: int, installment: Decimal
+) -> Decimal:
+    """Return what the last of count equal installments amortizes after the others are paid.
+
+    Infinite when an earlier one does not even cover its interest, since it is too small.
+    """
+    balance = principal
+    for _ in range(count - 1):
+        amortization = installment - cents(balance * rate)
+        if amortization <= 0:
+            return Decimal("Infinity")
+        balance -= amortization
+    return balance
