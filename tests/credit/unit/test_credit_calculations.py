@@ -10,6 +10,7 @@ from app.credit.domain.services.credit_calculations import (
     french_schedule,
     interest_over,
 )
+from app.shared.domain.errors import BusinessError
 from app.shared.domain.value_objects import Money, Rate
 
 TEA_75 = Rate.from_percent(Decimal("75"))
@@ -92,10 +93,47 @@ def test_single_date_interest_uses_the_period_rate():
     assert interest_over(money("1000.00"), TEA_75, days=30) == money("47.74")
 
 
-def test_schedule_without_interest_leaves_the_rounding_cents_to_the_last_installment():
+@pytest.mark.parametrize(
+    ("principal", "tea", "count", "installment"),
+    [
+        # The last of these used to be a cent larger.
+        ("2.26", "40", 4, "0.58"),
+        ("19.16", "10", 4, "4.82"),
+        ("0.56", "75", 4, "0.15"),
+        ("9.16", "10", 3, "3.07"),
+        ("25.92", "40", 20, "1.39"),
+    ],
+)
+def test_the_installment_goes_up_a_cent_when_the_last_would_be_larger(
+    principal, tea, count, installment
+):
     schedule = french_schedule(
-        money("100.00"), Rate.from_percent(Decimal("0")), 3, date(2026, 9, 26)
+        money(principal), Rate.from_percent(Decimal(tea)), count, date(2026, 12, 1)
     )
 
-    assert [str(row.amount.amount) for row in schedule] == ["33.33", "33.33", "33.34"]
+    assert {str(row.amount.amount) for row in schedule} == {installment}
     assert schedule[-1].closing_balance == money("0")
+    assert schedule[-1].interest.amount >= 0
+
+
+def test_few_cents_in_many_installments_cannot_be_equal():
+    # 7 x 0.04 = 0.28 does not pay S/ 0.29, and 7 x 0.05 = 0.35 would pay more than is owed.
+    with pytest.raises(BusinessError) as error:
+        french_schedule(money("0.29"), Rate.from_percent(Decimal("40")), 7, date(2026, 12, 1))
+
+    assert (error.value.code, error.value.field) == (
+        "INSTALLMENTS_CANNOT_BE_EQUAL",
+        "installments_count",
+    )
+
+
+@pytest.mark.parametrize("tea", ["0.01", "40", "114.68"])
+def test_up_to_4_installments_are_always_equal_from_the_minimum_price(tea):
+    # From 5 some fail, like S/ 0.11 in 5 or S/ 0.25 in 6.
+    rate = Rate.from_percent(Decimal(tea))
+    for cents in range(10, 2001):
+        for count in range(1, 5):
+            schedule = french_schedule(Money(Decimal(cents) / 100), rate, count, date(2026, 12, 1))
+
+            assert len({row.amount for row in schedule}) == 1, (cents, count)
+            assert schedule[-1].closing_balance == money("0")
