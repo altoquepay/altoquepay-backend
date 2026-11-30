@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-11-30
+
+Requests the API accepted before are now refused: a TEA of 0%, more than 20 weeks, prices under S/ 0.10, and small weekly purchases whose installments cannot be equal. The new migration `7a7d3e6679ad` lowers every store default and customer account allowing more than 20 weeks to 20. Some new weekly purchases get installments a cent higher than 1.0.1 calculated.
+
+### Changed
+- **Credit**: every installment of a weekly purchase is always equal. When rounding would leave the last one larger, the installment goes up a cent at a time until it does not, and the last interest takes the cents left. When no equal installment fits, as with a few cents in many installments (S/ 0.29 in 7, S/ 3.55 in 20), `POST /purchases` and `POST /purchases/simulate` answer `INSTALLMENTS_CANNOT_BE_EQUAL` (422) on `installments_count` instead of `INVALID_AMOUNT`. Up to 4 installments always fit from S/ 0.10. After a grace week the installments are still worked out again over the balance and the installments left, so they go up.
+- **Customers and Stores**: an account's `max_weeks` and the store profile's `default_max_weeks` go from 1-99 to 1-20, about 5 months; others answer `INVALID_MAX_WEEKS` (422). `grace_weeks` takes weeks 1 to 20, at most 19 of them.
+- **Customers and Stores**: the TEA must give a weekly rate above 0, so a TEA of 0% is no longer allowed. Opening or updating an account answers `TEA_NOT_ABOVE_ZERO` (422) on `tea`, and updating the store profile on `default_tea`.
+- **Credit**: an account saved with a TEA of 0% before 2.0.0 cannot buy on credit until its TEA is raised: `POST /purchases` and `POST /purchases/simulate` answer `TEA_NOT_ABOVE_ZERO` (422).
+- **Catalog**: `cash_price` and `list_price` must be at least S/ 0.10. Creating or updating a product answers `PRICE_TOO_LOW` (422) on the price under it, with the minimum in `details.min`.
+
+### Fixed
+- **Credit**: the last installment is no longer a few cents larger than the others in very small purchases, open since 0.9.0.
+
+### Known gaps
+- Products priced under S/ 0.10 before 2.0.0 keep their price, and can be sold, until they are edited.
+- In very small purchases the cents an equal installment goes up can be more than the interest: S/ 0.10 in 4 installments pays 4 of S/ 0.03, S/ 0.12, while its interest at a 40% TEA is under a cent. The rate actually paid is then above the TEA, and may be above the BCRP cap.
+- Still open from 1.0.0: stores that kept the 15% default late rate cannot open an account that takes it from their profile until they raise it, and weekly purchases registered before 1.0.0 may show grace weeks that do not match their schedule and charge less interest when paid in full during their grace.
+- Still open from 0.8.0, 0.7.1 and 0.7.0: see 1.0.0.
+
 ## [1.0.1] - 2026-11-30
 
 No changes to the API and no new migrations. The deploy restarts the database container once, so the API is unavailable for a few seconds.
