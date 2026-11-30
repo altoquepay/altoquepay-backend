@@ -105,8 +105,11 @@ def test_a_grace_week_between_installments_raises_the_installments_after_it():
         Money(Decimal("2.93")),
     )
     assert purchase.capitalized_amount == Money(Decimal("402.93"))
-    assert purchase.ordinary_interest == Money(Decimal("8.83"))
+    # The amount financed is the 400 bought: the interest is that of the installments and of the
+    # grace week, so amount plus interest is what the installments pay.
+    assert purchase.ordinary_interest == Money(Decimal("11.76"))
     assert purchase.total == Money(Decimal("411.76"))
+    assert purchase.amount.amount + purchase.ordinary_interest.amount == purchase.total.amount
 
 
 def test_grace_weeks_can_be_at_the_start_and_between_installments():

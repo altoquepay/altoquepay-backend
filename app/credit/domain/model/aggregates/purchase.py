@@ -84,7 +84,7 @@ class Purchase:
 
     A single date purchase has term_days; a weekly one has the grace, the capitalized amount,
     the weekly rate and its installments. ordinary_interest is what the customer pays on top of
-    the amount: the term interest, or the sum of the schedule interests.
+    the amount: the term interest, or the interests of the grace weeks and of the installments.
     """
 
     store_id: int
@@ -238,8 +238,10 @@ class Purchase:
             for row in schedule
         ]
         purchase.installment_amount = schedule[0].amount
+        # The grace interest is interest too: the amount financed is what was bought, and the
+        # installments pay it plus every interest, of the grace weeks and of the installments.
         purchase.ordinary_interest = Money(
-            sum((row.interest.amount for row in schedule), Decimal(0))
+            sum((row.interest.amount for row in [*grace_rows, *schedule]), Decimal(0))
         )
         return purchase
 
