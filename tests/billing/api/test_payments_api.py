@@ -223,13 +223,13 @@ async def test_full_prepayment_charges_interest_since_the_last_due_date(
 async def test_full_prepayment_in_the_grace_weeks_charges_the_days_since_the_purchase(
     client, admin, setup, unit_of_work
 ):
-    # 1 week of grace, then 3 installments of 137.75 from 29/10.
+    # 1 week of grace, then installments of 137.75, 137.75 and 137.76 from 29/10.
     graced = await add_purchase(unit_of_work, setup, installments_count=3, grace_weeks=[1])
     on(date(2026, 10, 20))
 
     quoted = await quote(client, admin, kind="FULL_PREPAYMENT", purchase_id=graced.id)
 
-    assert amounts(quoted.json()) == ("0.00", "3.12", "400.00", "403.12", "10.13")
+    assert amounts(quoted.json()) == ("0.00", "3.12", "400.00", "403.12", "10.14")
     assert quoted.json()["interest_days"] == 5
 
 
@@ -245,7 +245,7 @@ async def test_full_prepayment_in_a_grace_week_between_installments_charges_only
     quoted = await quote(client, admin, kind="FULL_PREPAYMENT", purchase_id=graced.id)
 
     # The 268.12 left plus 3 days of interest, not the whole grace week already added to it.
-    assert amounts(quoted.json()) == ("0.00", "1.25", "268.12", "269.37", "6.13")
+    assert amounts(quoted.json()) == ("0.00", "1.25", "268.12", "269.37", "6.14")
     assert quoted.json()["interest_days"] == 3
 
 

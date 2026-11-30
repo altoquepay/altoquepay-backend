@@ -87,7 +87,8 @@ def test_a_grace_week_between_installments_raises_the_installments_after_it():
     purchase = register(installments_count=3, grace_weeks=[2])
 
     # Week 1 pays the first of 3 installments; week 2 pays nothing and adds 268.12 x TE7d = 2.93;
-    # weeks 3 and 4 pay the 271.05 left in 2 equal installments, higher than the first.
+    # weeks 3 and 4 pay the 271.05 left, each worked out again from its opening balance, so
+    # they are higher than the first.
     assert (purchase.grace_days, purchase.grace_weeks) == (7, [2])
     assert [
         (i.due_date, i.opening_balance.amount, i.amount.amount, i.closing_balance.amount)
@@ -95,7 +96,7 @@ def test_a_grace_week_between_installments_raises_the_installments_after_it():
     ] == [
         (date(2026, 10, 22), Decimal("400.00"), Decimal("136.26"), Decimal("268.12")),
         (date(2026, 11, 5), Decimal("271.05"), Decimal("137.75"), Decimal("136.27")),
-        (date(2026, 11, 12), Decimal("136.27"), Decimal("137.75"), Decimal("0.00")),
+        (date(2026, 11, 12), Decimal("136.27"), Decimal("137.76"), Decimal("0.00")),
     ]
     (grace,) = purchase.grace_rows()
     assert (grace.week, grace.end_date, grace.opening_balance, grace.interest) == (
@@ -105,8 +106,8 @@ def test_a_grace_week_between_installments_raises_the_installments_after_it():
         Money(Decimal("2.93")),
     )
     assert purchase.capitalized_amount == Money(Decimal("402.93"))
-    assert purchase.ordinary_interest == Money(Decimal("8.83"))
-    assert purchase.total == Money(Decimal("411.76"))
+    assert purchase.ordinary_interest == Money(Decimal("8.84"))
+    assert purchase.total == Money(Decimal("411.77"))
 
 
 def test_grace_weeks_can_be_at_the_start_and_between_installments():
