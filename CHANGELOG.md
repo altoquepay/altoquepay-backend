@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-11-30
+
+First stable version: from now on, a change that breaks the API's clients bumps the major version. No new migrations. Weekly purchases registered from 1.0.0 on are financed from the purchase day, so their installments and due dates differ from what 0.9.1 calculated, and a late rate that is not higher than the TEA, which the API accepted before, now answers `LATE_TEA_NOT_ABOVE_TEA` (422).
+
+### Added
+- **Credit**: `POST /purchases` and `POST /purchases/simulate` accept `grace_weeks` on a weekly purchase: the weeks of the plan that are of total grace, counted from the purchase (1 is the first week). They may be at the start or between installments, but never the last week. Nothing is paid in them and their interest is added to the balance, so the installments after them go up. A repeated week, one outside the plan, the last one, or grace weeks on a single date purchase answer `INVALID_GRACE_WEEKS` (422).
+- **Credit**: purchases return `grace_weeks` (`null` for a single date purchase), and the purchase detail lists each grace week in `grace_periods`, with its place in the plan, end date, opening balance, interest and closing balance.
+
+### Changed
+- **Credit**: a weekly purchase is no longer capitalized up to its cycle's payment date. Its amount is financed as it is from the purchase day and its installments fall due every 7 days from it. Without grace weeks `grace_days` is 0 and `capitalized_amount` is the amount; each grace week adds 7 days and its interest. Single date purchases are unchanged.
+- **Credit**: the installments plus the grace weeks may not exceed the customer's maximum weeks. Otherwise the purchase answers `MAX_WEEKS_EXCEEDED` (422), on `grace_weeks` when there are any.
+- **Billing**: the quote to pay a weekly purchase in full charges the interest of the week of its first pending installment, on its opening balance. In grace weeks before it, it charges only the days since they began, on the balance they began with, and before that, as when the previous installment was paid ahead, it charges no interest.
+- **Regulation, Customers and Stores**: the BCRP cap applies only to the TEA, so `RATE_ABOVE_BCRP_CAP` is only raised on `tea`. The late rate is no longer capped, but must be higher than the TEA: opening or updating a customer account answers `LATE_TEA_NOT_ABOVE_TEA` (422) on `late_tea` otherwise, and updating the store profile on `default_late_tea`.
+- **Stores**: new stores start with a default late rate of 60%, instead of 15%, which was below their 40% default TEA.
+
+### Known gaps
+- Stores registered before 1.0.0 that kept the 15% default late rate cannot open an account that takes it from their profile until they raise it above their default TEA in the profile. Accounts saved with a late rate not above their TEA keep it, and late interest uses it, until they are edited; saving them then needs a higher late rate.
+- Weekly purchases registered before 1.0.0 keep their schedule, but their grace is now worked out from it in whole weeks. Unless the days from the purchase to its cycle's payment date were a multiple of 7, their detail shows `grace_weeks` and `grace_periods` that do not match the schedule, and paying them in full before their first installment charges interest from a later day than the purchase, or none.
+- Still open from 0.9.0: the last installment is a few cents larger when its interest is too small to take the cents lost to rounding: with a TEA of 0%, or in very small purchases.
+- Still open from 0.8.0: phones saved before 0.8.0 are not checked until their account or store profile is edited.
+- Still open from 0.7.1: Run workflow can only roll back to versions the workflow published, from 0.7.1 on.
+- Still open from 0.7.0: the compose in `deploy` makes no backups of its own, paying a voided purchase answers `ALREADY_PAID` (409), and the 0.5.0 lockouts still need the system administrator.
+
 ## [0.9.1] - 2026-11-27
 
 No new migrations, and no routes or fields change.
