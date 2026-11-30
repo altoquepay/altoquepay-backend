@@ -1,9 +1,10 @@
-"""The credit calculations of the report: single date interest, total grace and French schedule.
+"""The credit calculations: single date interest, weekly total grace and French schedule.
 
 Every amount is rounded to cents as soon as it is produced, so what is stored is what is charged.
 """
 
-from dataclasses import dataclass
+from collections.abc import Collection
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -32,10 +33,69 @@ def capitalize(amount: Money, tea: Rate, days: int) -> Money:
     return Money(amount.amount * (1 + tep(tea, days)))
 
 
+@dataclass(frozen=True)
+class GraceRow:
+    """A week of total grace: nothing is paid and its interest is added to the balance.
+
+    number counts the grace weeks; week is its place in the plan, counted from the purchase.
+    """
+
+    number: int
+    week: int
+    end_date: date
+    opening_balance: Money
+    interest: Money
+    closing_balance: Money
+
+
+def weekly_plan(
+    amount: Money, tea: Rate, installments_count: int, grace_weeks: Collection[int], start: date
+) -> tuple[list[GraceRow], list[ScheduleRow]]:
+    """Return the grace weeks and the installments of a weekly plan, week k ending on start + 7k.
+
+    The plan lasts installments_count plus the grace weeks, and any week but the last may be of
+    grace: nothing is paid and its interest, rounded to cents, is added to the balance. Each run
+    of installments is a French schedule of the balance over the installments still to pay, so
+    after a grace week the installments go up; without grace it is one French schedule.
+    """
+    grace = set(grace_weeks)
+    weeks = installments_count + len(grace)
+    rate = te7d(tea)
+    balance = amount.amount
+    grace_rows: list[GraceRow] = []
+    rows: list[ScheduleRow] = []
+    week = 1
+    while week <= weeks:
+        if week in grace:
+            interest = Money(balance * rate).amount
+            grace_rows.append(
+                GraceRow(
+                    number=len(grace_rows) + 1,
+                    week=week,
+                    end_date=start + timedelta(days=INSTALLMENT_PERIOD_DAYS * week),
+                    opening_balance=Money(balance),
+                    interest=Money(interest),
+                    closing_balance=Money(balance + interest),
+                )
+            )
+            balance += interest
+            week += 1
+            continue
+        run_end = min((w for w in grace if w > week), default=weeks + 1)
+        run_start = start + timedelta(days=INSTALLMENT_PERIOD_DAYS * (week - 1))
+        remaining = installments_count - len(rows)
+        run = french_schedule(Money(balance), tea, remaining, run_start)[: run_end - week]
+        paid_before = len(rows)
+        rows.extend(replace(row, number=paid_before + row.number) for row in run)
+        balance = run[-1].closing_balance.amount
+        week = run_end
+    return grace_rows, rows
+
+
 def french_schedule(
-    principal: Money, tea: Rate, count: int, cycle_payment_date: date
+    principal: Money, tea: Rate, count: int, first_period_start: date
 ) -> list[ScheduleRow]:
-    """Return the constant weekly installments, the k-th due on the cycle payment date + 7k days.
+    """Return the constant weekly installments, the k-th due on first_period_start + 7k days.
 
     Each interest is rounded to cents and the amortization is the installment minus it. The last
     installment amortizes whatever is left and its interest takes the cents lost to rounding, so
@@ -59,7 +119,7 @@ def french_schedule(
         rows.append(
             ScheduleRow(
                 number=number,
-                due_date=cycle_payment_date + timedelta(days=INSTALLMENT_PERIOD_DAYS * number),
+                due_date=first_period_start + timedelta(days=INSTALLMENT_PERIOD_DAYS * number),
                 opening_balance=Money(balance),
                 interest=Money(interest),
                 amortization=Money(amortization),
