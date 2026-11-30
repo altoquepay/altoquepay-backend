@@ -1,6 +1,7 @@
 """Something a store sells on credit. The catalog keeps no stock."""
 
 from dataclasses import dataclass
+from decimal import Decimal
 
 from app.shared.domain.errors import BusinessError
 from app.shared.domain.value_objects import Money
@@ -14,6 +15,8 @@ REQUIRED_TEXT_LENGTHS = {
     "unit": 20,
 }
 OPTIONAL_TEXT_LENGTHS = {"supplier": 100, "image_url": 500}
+# Prices must be at least this.
+MIN_PRICE = Decimal("0.10")
 
 
 @dataclass
@@ -80,6 +83,17 @@ class ProductDetails:
     cash_price: Money
     list_price: Money
     supplier: str | None = None
+
+    def __post_init__(self) -> None:
+        # Only what the store fills in, so products saved at a lower price still load.
+        for field in ("cash_price", "list_price"):
+            if getattr(self, field).amount < MIN_PRICE:
+                raise BusinessError(
+                    "PRICE_TOO_LOW",
+                    f"The {field.replace('_', ' ')} must be at least S/ {MIN_PRICE}.",
+                    field=field,
+                    details={"min": str(MIN_PRICE)},
+                )
 
     def new_product(self, store_id: int) -> Product:
         return Product(

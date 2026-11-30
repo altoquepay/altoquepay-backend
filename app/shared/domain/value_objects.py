@@ -121,7 +121,8 @@ def optional_phone(text: str | None) -> str | None:
 
 CUTOFF_DAYS = range(1, 26)
 PAYMENT_DAYS = range(1, 29)
-MAX_WEEKS = range(1, 100)
+# Up to 20 weekly installments, about 5 months.
+MAX_WEEKS = range(1, 21)
 
 
 @dataclass(frozen=True)
@@ -158,15 +159,25 @@ class CreditConditions:
         if self.max_weeks not in MAX_WEEKS:
             raise BusinessError(
                 "INVALID_MAX_WEEKS",
-                "The maximum number of weeks must be between 1 and 99.",
+                "The maximum number of weeks must be between 1 and 20.",
                 field="max_weeks",
             )
 
-    def ensure_late_above_ordinary(self) -> None:
-        """Raise unless the late rate is higher than the ordinary one: being late costs more.
+    def ensure_savable(self) -> None:
+        """Raise unless the TEA gives some weekly interest and the late rate is above it.
 
-        Checked only when conditions are saved, so conditions stored before the rule still load.
+        Checked only when conditions are saved, so conditions stored before the rules still load.
         """
+        # Imported here because finance imports this module.
+        from app.shared.domain.finance import te7d  # noqa: PLC0415
+
+        if not te7d(self.tea):
+            raise BusinessError(
+                "TEA_NOT_ABOVE_ZERO",
+                "The annual effective rate (TEA) must give a weekly rate above zero.",
+                field="tea",
+            )
+        # Being late costs more.
         if self.late_tea.fraction <= self.tea.fraction:
             raise BusinessError(
                 "LATE_TEA_NOT_ABOVE_TEA",

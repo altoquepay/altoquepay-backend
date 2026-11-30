@@ -18,7 +18,7 @@ class StoreModel(Base):
         ),
         CheckConstraint("default_tea >= 0", name="default_tea_not_negative"),
         CheckConstraint("default_late_tea >= 0", name="default_late_tea_not_negative"),
-        CheckConstraint("default_max_weeks BETWEEN 1 AND 99", name="default_max_weeks_range"),
+        CheckConstraint("default_max_weeks BETWEEN 1 AND 20", name="default_max_weeks_range"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

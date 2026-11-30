@@ -115,7 +115,7 @@ def credit_conditions(**overrides) -> CreditConditions:
         "cutoff_day": 10,
         "payment_day": 15,
         "tea": Rate.from_percent(Decimal("40")),
-        "late_tea": Rate.from_percent(Decimal("15")),
+        "late_tea": Rate.from_percent(Decimal("60")),
         "max_weeks": 4,
     } | overrides
     return CreditConditions(**values)
@@ -123,7 +123,7 @@ def credit_conditions(**overrides) -> CreditConditions:
 
 def test_credit_conditions_accept_the_edges_of_each_range():
     assert credit_conditions(cutoff_day=1, payment_day=2, max_weeks=1).cutoff_day == 1
-    assert credit_conditions(cutoff_day=25, payment_day=28, max_weeks=99).payment_day == 28
+    assert credit_conditions(cutoff_day=25, payment_day=28, max_weeks=20).payment_day == 28
 
 
 @pytest.mark.parametrize(
@@ -135,7 +135,7 @@ def test_credit_conditions_accept_the_edges_of_each_range():
         ({"payment_day": 29}, "INVALID_DAY_RANGE", "payment_day"),
         ({"payment_day": 10}, "PAYMENT_DAY_NOT_AFTER_CUTOFF", "payment_day"),
         ({"max_weeks": 0}, "INVALID_MAX_WEEKS", "max_weeks"),
-        ({"max_weeks": 100}, "INVALID_MAX_WEEKS", "max_weeks"),
+        ({"max_weeks": 21}, "INVALID_MAX_WEEKS", "max_weeks"),
     ],
 )
 def test_credit_conditions_reject_values_out_of_range(invalid_values, code, field):
@@ -151,7 +151,7 @@ def test_late_rate_must_be_above_the_tea_when_saved(tea, late_tea):
     )
 
     with pytest.raises(BusinessError) as error:
-        conditions.ensure_late_above_ordinary()
+        conditions.ensure_savable()
 
     assert (error.value.code, error.value.field) == ("LATE_TEA_NOT_ABOVE_TEA", "late_tea")
 
@@ -159,4 +159,19 @@ def test_late_rate_must_be_above_the_tea_when_saved(tea, late_tea):
 def test_late_rate_above_the_tea_has_no_upper_limit():
     credit_conditions(
         tea=Rate.from_percent(Decimal("40")), late_tea=Rate.from_percent(Decimal("150"))
-    ).ensure_late_above_ordinary()
+    ).ensure_savable()
+
+
+# 0.0000025% gives a weekly rate that rounds to 0 with 7 decimals; 0.0000026% does not.
+@pytest.mark.parametrize("tea", ["0", "0.0000025"])
+def test_a_tea_without_weekly_interest_cannot_be_saved(tea):
+    conditions = credit_conditions(tea=Rate.from_percent(Decimal(tea)))
+
+    with pytest.raises(BusinessError) as error:
+        conditions.ensure_savable()
+
+    assert (error.value.code, error.value.field) == ("TEA_NOT_ABOVE_ZERO", "tea")
+
+
+def test_the_smallest_tea_with_weekly_interest_can_be_saved():
+    credit_conditions(tea=Rate.from_percent(Decimal("0.0000026"))).ensure_savable()
