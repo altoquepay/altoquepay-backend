@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-11-30
+
+No changes to the API and no new migrations. The deploy restarts the database container once, so the API is unavailable for a few seconds.
+
+### Fixed
+- **Deploy**: PostgreSQL is published on the server's `127.0.0.1:5432`, so an SSH tunnel reaches it at `localhost:5432`. Before, a client had to use the container's IP on the internal network, which changes when the containers are recreated, as in every deploy. It is still not reachable from the internet: the port is bound to the loopback and the Lightsail firewall does not open it.
+
+### Known gaps
+- Still open from 1.0.0: stores that kept the 15% default late rate cannot open an account that takes it from their profile until they raise it, and weekly purchases registered before 1.0.0 may show grace weeks that do not match their schedule and charge less interest when paid in full during their grace.
+- Still open from 0.9.0, 0.8.0, 0.7.1 and 0.7.0: see 1.0.0.
+
 ## [1.0.0] - 2026-11-30
 
 First stable version: from now on, a change that breaks the API's clients bumps the major version. No new migrations. Weekly purchases registered from 1.0.0 on are financed from the purchase day, so their installments and due dates differ from what 0.9.1 calculated, and a late rate that is not higher than the TEA, which the API accepted before, now answers `LATE_TEA_NOT_ABOVE_TEA` (422).
