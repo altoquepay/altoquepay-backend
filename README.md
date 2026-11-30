@@ -93,7 +93,7 @@ ruff format .
 The `deploy` folder runs the backend on one Linux server with Docker Compose:
 
 - Caddy gets the HTTPS certificate and forwards requests to the API.
-- PostgreSQL stays on the internal network.
+- PostgreSQL is only reachable from the server itself, at `127.0.0.1:5432`. To open it from your machine, use an SSH tunnel to the server and connect to `localhost:5432`.
 - The API applies the migrations every time it starts.
 
 The team's server is an Amazon Lightsail instance with Ubuntu 24.04 on the 2 GB plan. It has a static IP and ports 22, 80 and 443 open. A free [DuckDNS](https://www.duckdns.org/) name points to that IP.
@@ -123,7 +123,7 @@ Done once per server:
 2. Copy the `deploy` folder of a release from your machine. The server needs no access to the repository:
 
    ```bash
-   git archive v1.0.0 deploy | ssh ubuntu@<server> 'mkdir -p altoquepay && tar -x -C altoquepay'
+   git archive v1.0.1 deploy | ssh ubuntu@<server> 'mkdir -p altoquepay && tar -x -C altoquepay'
    ```
 
 3. On the server, create `altoquepay/deploy/.env` from `deploy/.env.example` and fill it in.
